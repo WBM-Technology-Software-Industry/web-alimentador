@@ -3,6 +3,10 @@ name: Build & Deploy
 # PR para o main  → só build (confere se backend e frontend compilam)
 # Push no main    → build e, se passar, deploy no server-wbm por SSH
 # Manual          → Actions → Build & Deploy → Run workflow (só no main faz deploy)
+#
+# A porta 22 do server-wbm fica fechada para a internet. No deploy, a pipeline assume um papel
+# na AWS (OIDC, só do main deste repo), libera a porta 22 só para o IP do runner e fecha no fim,
+# mesmo se o deploy falhar ou for cancelado.
 
 on:
   pull_request:
@@ -33,8 +37,33 @@ jobs:
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SG_ID: ${{ secrets.DEPLOY_SG_ID }}
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USERNAME }}
     steps:
+      - name: Credenciais da AWS (papel só de abrir/fechar a porta)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: sa-east-1
+
+      - name: Abrir a porta 22 só para este runner
+        id: porta
+        run: |
+          IP=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          aws ec2 authorize-security-group-ingress --group-id "$SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$IP/32,Description=github-actions-temporario}]"
+          echo "ip=$IP" >> "$GITHUB_OUTPUT"
+          for i in $(seq 1 10); do
+            timeout 5 bash -c "</dev/tcp/$SSH_HOST/22" 2>/dev/null && exit 0
+            sleep 3
+          done
+          echo "Porta 22 não respondeu a tempo"; exit 1
+
       - name: Preparar chave SSH
         env:
           SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY_B64 }}
@@ -45,18 +74,21 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      # No servidor, esta chave só consegue rodar ~/deploy-feeder.sh (forced command no authorized_keys).
-      # O script atualiza para origin/main, confere que o banco é o RDS e só então sobe os containers.
+      # No servidor, esta chave só consegue rodar ~/deploy-feeder.sh (restrict,command= no authorized_keys).
+      # O script confere que o compose do main aponta para o RDS antes de mexer em qualquer coisa.
       - name: Deploy via SSH
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USERNAME }}
         run: |
           ssh -i ~/.ssh/deploy_key \
             -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=30 \
             -o ServerAliveInterval=30 \
             "$SSH_USER@$SSH_HOST" ./deploy-feeder.sh
+
+      - name: Fechar a porta 22
+        if: always() && steps.porta.outputs.ip != ''
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id "$SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=${{ steps.porta.outputs.ip }}/32}]"
 
       - name: Apagar chave
         if: always()

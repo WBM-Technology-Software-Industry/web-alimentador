@@ -7,7 +7,7 @@ Sistema de controle de alimentação automática para pets, desenvolvido pela WB
 - **Frontend**: React + TypeScript + Vite → `src/`
 - **Backend**: Spring Boot (Java) + PostgreSQL → `backend/`
 - **MQTT**: broker externo; browser se conecta via WebSocket; `server.js` faz bridge WS↔TCP
-- **Deploy**: GitHub Actions (`.github/workflows/deploy.yml`) — push no `main` → build → SSH no server-wbm → `~/deploy-feeder.sh` (atualiza para `origin/main`, confere que o banco é o RDS e roda `docker compose up -d --build`)
+- **Deploy**: GitHub Actions (`.github/workflows/deploy.yml`) — push no `main` → build → abre a porta 22 só pro IP do runner (papel OIDC na AWS) → SSH no server-wbm → `~/deploy-feeder.sh` (atualiza para `origin/main`, confere que o banco é o RDS e roda `docker compose up -d --build`)
 - **URL produção**: https://feeder.wbmtechnology.com.br/
 
 ## Regras gerais
