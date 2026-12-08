@@ -1,8 +1,14 @@
 name: alimentador
 
+# Produção (server-wbm): banco no RDS e broker no mqtt-wbm, tudo vindo do .env do servidor
+#   (DATABASE_URL, DATABASE_USER, DB_PASSWORD, MQTT_BROKER_URL, MQTT_USERNAME, MQTT_PASSWORD).
+#   O Postgres abaixo NÃO sobe em produção.
+# Desenvolvimento com Postgres local: docker compose --profile local up -d --build
+
 services:
   postgres:
     image: postgres:16-alpine
+    profiles: ["local"]
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U feeder -d feeder"]
@@ -24,11 +30,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
     environment:
-      DATABASE_URL: jdbc:postgresql://postgres:5432/feeder
-      DATABASE_USER: feeder
+      DATABASE_URL: ${DATABASE_URL:-jdbc:postgresql://postgres:5432/feeder}
+      DATABASE_USER: ${DATABASE_USER:-feeder}
       DATABASE_PASSWORD: ${DB_PASSWORD:-feeder123}
-      MQTT_BROKER_URL: ${MQTT_BROKER_URL:-ws://52.67.133.240:9001}
+      MQTT_BROKER_URL: ${MQTT_BROKER_URL:-tcp://54.233.210.181:1883}
       MQTT_USERNAME: ${MQTT_USERNAME}
       MQTT_PASSWORD: ${MQTT_PASSWORD}
     networks:

@@ -1,6 +1,6 @@
 $kind: mqtt-request
 name: server
-url: mqtt://152.67.43.175:1883
+url: mqtt://54.233.210.181:1883
 version: 5
 topics:
   - name: device/ALIMENTADOR_1/status

@@ -1,27 +1,63 @@
 name: Build & Deploy
 
+# PR para o main  → só build (confere se backend e frontend compilam)
+# Push no main    → build e, se passar, deploy no server-wbm por SSH
+# Manual          → Actions → Build & Deploy → Run workflow (só no main faz deploy)
+
 on:
+  pull_request:
+    branches: [main]
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (backend + frontend)
+    runs-on: ubuntu-latest
     steps:
-      - name: Deploy via SSH
+      - uses: actions/checkout@v4
+
+      - name: Build das imagens Docker
+        run: docker compose build
+
+  deploy:
+    name: Deploy no server-wbm
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Preparar chave SSH
         env:
           SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY_B64 }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "$SSH_KEY" | base64 -d > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # No servidor, esta chave só consegue rodar ~/deploy-feeder.sh (forced command no authorized_keys).
+      # O script atualiza para origin/main, confere que o banco é o RDS e só então sobe os containers.
+      - name: Deploy via SSH
+        env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USERNAME }}
         run: |
-          echo "$SSH_KEY" | base64 -d > /tmp/deploy_key
-          chmod 600 /tmp/deploy_key
-          ssh -i /tmp/deploy_key \
-            -o StrictHostKeyChecking=no \
+          ssh -i ~/.ssh/deploy_key \
+            -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=30 \
-            $SSH_USER@$SSH_HOST \
-            "cd ~/projetos/feeder && git pull && docker compose down --remove-orphans && docker compose up -d --build && docker compose ps"
-          rm -f /tmp/deploy_key
+            -o ServerAliveInterval=30 \
+            "$SSH_USER@$SSH_HOST" ./deploy-feeder.sh
+
+      - name: Apagar chave
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
