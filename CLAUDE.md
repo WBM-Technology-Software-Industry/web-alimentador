@@ -7,8 +7,8 @@ Sistema de controle de alimentação automática para pets, desenvolvido pela WB
 - **Frontend**: React + TypeScript + Vite → `src/`
 - **Backend**: Spring Boot (Java) + PostgreSQL → `backend/`
 - **MQTT**: broker externo; browser se conecta via WebSocket; `server.js` faz bridge WS↔TCP
-- **Deploy**: Docker Compose em produção; `cd /projetos/feeder && git pull && docker compose up -d --build`
-- **URL produção**: https://feeder.wbmtechnologylin.com.br/
+- **Deploy**: GitHub Actions (`.github/workflows/deploy.yml`) — push no `main` → build → abre a porta 22 só pro IP do runner (papel OIDC na AWS) → SSH no server-wbm → `~/deploy-feeder.sh` (atualiza para `origin/main`, confere que o banco é o RDS e roda `docker compose up -d --build`)
+- **URL produção**: https://feeder.wbmtechnology.com.br/
 
 ## Regras gerais
 
@@ -19,10 +19,11 @@ Sistema de controle de alimentação automática para pets, desenvolvido pela WB
 
 ## Banco de dados
 
-PostgreSQL no container `alimentador-postgres-1`, banco `feeder`, user `feeder`.
+- **Produção**: RDS, banco `db_alimentador`, configurado pelo `.env` do servidor (`DATABASE_URL`, `DATABASE_USER`, `DB_PASSWORD`). Não há Postgres em container em produção.
+- **Local**: `docker compose --profile local up -d --build` sobe um Postgres próprio (banco `feeder`, user `feeder`).
 
 ```bash
-docker exec -it alimentador-postgres-1 psql -U feeder -d feeder
+docker exec -it alimentador-postgres-1 psql -U feeder -d feeder   # só no modo local
 ```
 
 ## Migrations Flyway (V1–V12)

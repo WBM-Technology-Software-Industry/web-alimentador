@@ -5,12 +5,12 @@
 //   node scripts/mqtt-check.mjs publish ALIMENTADOR_3 '{"sim":50}'  — publica um comando em devices/<id>/cmd
 //
 // Credenciais/URL via env (não hardcoded):
-//   MQTT_BROKER_URL (padrão: ws://52.67.133.240:9001)
+//   MQTT_BROKER_URL (padrão: mqtt://54.233.210.181:1883 — broker mqtt-wbm)
 //   MQTT_USERNAME / MQTT_PASSWORD
 
 import mqtt from 'mqtt'
 
-const url      = process.env.MQTT_BROKER_URL || 'ws://52.67.133.240:9001'
+const url      = process.env.MQTT_BROKER_URL || 'mqtt://54.233.210.181:1883'
 const username = process.env.MQTT_USERNAME
 const password = process.env.MQTT_PASSWORD
 

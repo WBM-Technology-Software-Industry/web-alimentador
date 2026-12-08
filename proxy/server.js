@@ -6,7 +6,7 @@ import net from 'net'
 import { WebSocketServer } from 'ws'
 
 const WS_PORT    = 9001
-const BROKER_HOST = '152.67.43.175'
+const BROKER_HOST = '54.233.210.181'
 const BROKER_PORT = 1883
 
 const wss = new WebSocketServer({ port: WS_PORT })
